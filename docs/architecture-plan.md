@@ -5,6 +5,17 @@ Docs verified: 2026-12-15 against Microsoft Learn (links in §1).
 
 ---
 
+## 0. Direction changes (2026-12-15)
+
+- **Open source and self-hosted first.** The main way to run it is `docker compose up` on a laptop: Postgres, the API, the worker and the web app. A multi-tenant hosted mode stays possible, but it's optional.
+- **Signing in to Azure when self-hosted:** the app uses the operator's own `az login` session (`DefaultAzureCredential`) or a service principal with a certificate. The managed-identity federation design in §2 applies only to hosted mode.
+- **Bring your own model.** A provider adapter supports Anthropic, OpenAI, and any OpenAI-compatible local server such as Ollama or LM Studio, so models like Qwen run locally. Consumer chat subscriptions (Claude Pro, ChatGPT Plus) don't include API access, so you need an API key or a local model. Running a local model means cost data never leaves the machine. Eval scores are published for each model.
+- **Multi-cloud later (AWS, GCP).**
+  - Cloud-specific code sits behind adapters, and every cost row is normalized to **FOCUS** as the internal schema.
+  - Each cloud gets its own allowlisted official docs corpus.
+  - Whether AWS and GCP FOCUS exports cover what we need will be checked when that work starts.
+- **To decide:** the license (Apache-2.0 for maximum adoption, or AGPL-3.0 to protect a future hosted offering), and a check that the project name is free to use.
+
 ## 1. Where the docs differ from the brief
 
 Severity: 🔴 changes the design · 🟠 changes implementation · 🟢 confirms or minor.
