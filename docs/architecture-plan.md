@@ -1,4 +1,4 @@
-# CostPilot: verified assumptions, architecture, Phase 1 plan
+# CostSleuth: verified assumptions, architecture, Phase 1 plan
 
 Status: **draft, awaiting approval. No code written.**
 Docs verified: 2026-12-15 against Microsoft Learn (links in §1).
@@ -80,7 +80,7 @@ Sources: [Lighthouse roles](https://learn.microsoft.com/en-us/azure/lighthouse/c
 ## 2. Proposed architecture
 
 ```
-                 ┌───────────── CostPilot tenant (ours) ──────────────┐
+                 ┌───────────── CostSleuth tenant (ours) ─────────────┐
  Customer admin  │  Entra app reg (multi-tenant) ◄─ FIC ─ UAMI        │
  ─ consent URL ─►│                                                    │
  ─ onboarding    │  Container Apps env (Consumption, scale-to-zero)   │
@@ -121,7 +121,7 @@ UAMI → `ClientAssertionCredential(tenant_id=customer_tid, client_id=app_id)` �
 |---|---|---|
 | Read | Reader, Cost Management Reader, Monitoring Reader | MG (preferred) or each subscription |
 | Read (exports, large tenants) | Storage Blob Data Reader | The export container only |
-| Action (Phase 2 and 3, opt-in) | Custom `CostPilot VM Operator`: `virtualMachines/read`, `instanceView/read`, `start/action`, `deallocate/action`, `vmSizes/read`, plus `write` *only in the resize variant* | Each opted-in RG |
+| Action (Phase 2 and 3, opt-in) | Custom `CostSleuth VM Operator`: `virtualMachines/read`, `instanceView/read`, `start/action`, `deallocate/action`, `vmSizes/read`, plus `write` *only in the resize variant* | Each opted-in RG |
 
 The onboarding Bicep (MG and subscription variants) and an `az` CLI wrapper create the role assignments, an optional FOCUS or actual+amortized export with its storage account, and an optional action-tier role definition with RG assignments. The person running it needs Owner, User Access Administrator, or RBAC Administrator.
 
@@ -149,7 +149,7 @@ The onboarding Bicep (MG and subscription variants) and an `az` CLI wrapper crea
   - the tenant kill switch
   - that the tenant has actions enabled
   - that the resource ID is under an opted-in RG (from the DB)
-  - a **live ARM GET** right before the write to re-check `costpilot-exclude` and location
+  - a **live ARM GET** right before the write to re-check `costsleuth-exclude` and location
   - that the action type is in {start, deallocate, resize}
   - that dry-run is off for this plan
   - that the approval is valid and unexpired
@@ -163,13 +163,13 @@ The onboarding Bicep (MG and subscription variants) and an `az` CLI wrapper crea
 ## 3. Repo structure
 
 ```
-costpilot/
+costsleuth/
 ├─ infra/
 │  ├─ platform/            main.bicep + modules (aca, postgres, kv, storage, acr, uami, law)
 │  ├─ entra/               app registration + FIC (Graph Bicep extension)
 │  └─ onboarding/          customer-facing: mg.bicep, sub.bicep, export.bicep,
 │                          action-role.bicep, onboard.sh / onboard.ps1
-├─ src/costpilot/
+├─ src/costsleuth/
 │  ├─ core/                settings, tenant context, logging, errors
 │  ├─ azure/               credentials (per-tenant), http retry/backoff,
 │  │                       resource_graph, cost_query, export_reader, activity_log,
@@ -243,7 +243,7 @@ Each task ends with tests passing in CI. Integration tests run only against your
 12. **Cost ingest via Query API**: per subscription, daily granularity, AmortizedCost and ActualCost, grouped by ResourceId × MeterId with `nextLink` paging. Idempotent upsert per (date, scope), with a 3-day trailing re-pull.
 13. **Cost ingest via export reader**: manifest-driven, CSV.gz or Parquet, FOCUS and legacy schema mappers into the same `cost_daily` rows. Previous month re-pulled through day 6.
 14. **Advisor ingest** through ARG (`advisorresources`, Cost category, active only).
-15. **Simulator**: generates a synthetic tenant (inventory, 90 days of costs with weekly seasonality, noise and injected spikes such as a VM SKU change, a scale-out, a new resource or a storage egress jump, with matching change events). Writes through the same repositories. `costpilot sim seed --tenant demo`.
+15. **Simulator**: generates a synthetic tenant (inventory, 90 days of costs with weekly seasonality, noise and injected spikes such as a VM SKU change, a scale-out, a new resource or a storage egress jump, with matching change events). Writes through the same repositories. `costsleuth sim seed --tenant demo`.
 16. **Anomaly engine** (§5) with unit tests: known spikes are found, noise isn't flagged, weekday patterns are handled, new and stopped costs are handled, and driver attribution sums correctly.
 17. **Evidence builder and pseudonymizer**, with unit tests that no real identifiers appear in the payload.
 18. **Claude explainer**: structured output, validator, single retry, template fallback, cost log. The Anthropic key lives in Key Vault (or we use Anthropic workload identity federation if we confirm it accepts Entra MI tokens). Evals: a fixed set of simulated spikes graded for grounding (zero unsupported claims) and correct `inconclusive` handling.
