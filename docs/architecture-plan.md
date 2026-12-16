@@ -5,6 +5,24 @@ Docs verified: 2026-12-15 against Microsoft Learn (links in §1).
 
 ---
 
+## North star
+
+CostSleuth is a **catalog of cost-optimization workflows** that users turn on one at a time:
+
+1. The user grants CostSleuth the **minimum** read access.
+2. The dashboard shows savings opportunities and the workflows that address them (scheduled shutdown, rightsizing, and more over time).
+3. Each workflow declares, in a machine-readable manifest:
+   - the exact permissions it needs on each cloud
+   - the scopes it may touch
+   - what it changes
+   - how to roll it back
+4. Setup is guided. The user grants that workflow's permissions through a cloud-native one-click flow (Deploy to Azure template, AWS CloudFormation Quick-Create, GCP Cloud Shell), reviewing them in their own portal.
+5. After approval, the workflow runs on its own, inside its declared scope. It has dry-run previews, the kill switch, rollback, an audit trail, and measured savings.
+
+**Design consequence:** workflows are plugins behind a stable interface: manifest, `plan()` (dry-run), `apply()`, `verify()`, `rollback()`, and `measure_savings()`. The action guard (§2) enforces the manifest's declared scope and actions at run time. VM scheduling and rightsizing are the first two plugins, not special cases.
+
+**To verify before designing the UI:** whether any of the three portals allows third-party UI inside the portal (assumed no). The candidate in-portal option for Azure is a Workbook, which can also trigger ARM actions.
+
 ## 0. Direction changes (2026-12-15)
 
 - **Open source and self-hosted first.** The main way to run it is `docker compose up` on a laptop: Postgres, the API, the worker and the web app. A multi-tenant hosted mode stays possible, but it's optional.
