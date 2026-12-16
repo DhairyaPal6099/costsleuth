@@ -14,7 +14,10 @@ Docs verified: 2026-12-15 against Microsoft Learn (links in §1).
   - Cloud-specific code sits behind adapters, and every cost row is normalized to **FOCUS** as the internal schema.
   - Each cloud gets its own allowlisted official docs corpus.
   - Whether AWS and GCP FOCUS exports cover what we need will be checked when that work starts.
-- **To decide:** the license (Apache-2.0 for maximum adoption, or AGPL-3.0 to protect a future hosted offering), and a check that the project name is free to use.
+- **License: Apache-2.0** (decided 2026-12-15). It's permissive, includes a patent grant, and companies can adopt it freely. The project was renamed **CostSleuth** because "CostPilot" was already in use.
+- **No cloud hosting is needed to run CostSleuth.** Each user runs their own copy. As a result, the hosted-only parts of §2 move out of Phase 1: Container Apps, ACR, Key Vault, the managed identity with federated credential, and the multi-tenant app registration. Phase 1 needs only `docker compose` (Postgres, API, worker, web) and the user's own Azure sign-in. Secrets such as LLM API keys go in a local `.env` file or the OS keychain. Tenant isolation (RLS) stays, because one install can manage several Azure tenants, for example an MSP's.
+- **Free project infrastructure:** GitHub Actions (CI), GitHub Container Registry (published images), GitHub Pages (docs site), and GitHub Releases.
+- **Optional public demo (later):** a read-only instance running on simulated data, with explanations generated ahead of time so the demo makes no live LLM calls and has no API cost. The free host for it will be chosen and verified when we build it.
 
 ## 1. Where the docs differ from the brief
 
