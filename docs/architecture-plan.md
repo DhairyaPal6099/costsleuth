@@ -1,6 +1,6 @@
 # CostSleuth: verified assumptions, architecture, Phase 1 plan
 
-Status: **draft, awaiting approval. No code written.**
+Status: **Phase 1 approved 2026-12-16; in progress.** Task 1 (repo bootstrap) done.
 Docs verified: 2026-12-15 against Microsoft Learn (links in §1).
 
 ---
@@ -251,9 +251,9 @@ Every table has `tenant_id uuid not null` and an RLS policy. Money is stored as 
 Each task ends with tests passing in CI. Integration tests run only against your sandbox subscription, through an opt-in `pytest -m sandbox` with a tenant-ID allowlist in config. Anything else is refused.
 
 1. **Repo bootstrap**: uv, ruff, mypy, pytest, pre-commit, CI workflow (lint and unit tests). Settings validate an `ALLOWED_TENANT_IDS` guard so code can't target a tenant outside the allowlist.
-2. **Platform Bicep**: UAMI, Container Apps env, ACR, Postgres B1ms (Entra auth, no password), Key Vault (RBAC mode), Storage, Log Analytics with a daily cap, budget alert. Deploys to `dev` through GitHub OIDC.
-3. **Entra app registration Bicep**: multi-tenant app, FIC trusting the UAMI, no secrets or certificates. Admin-consent URL generator.
-4. **Credential provider**: per-tenant `ClientAssertionCredential` cache. Verified by an integration test that lists sandbox subscriptions.
+2. ~~**Platform Bicep**~~: moved out of Phase 1 (hosted mode only, see §0). Replaced by: **`docker compose`** with Postgres, API, worker and web.
+3. ~~**Entra app registration Bicep**~~: moved out of Phase 1 (hosted mode only, see §0).
+4. **Credential provider**: self-hosted uses `DefaultAzureCredential` (the operator's `az login`) or a service principal with a certificate. Every credential request passes the tenant allowlist. Verified by an integration test that lists sandbox subscriptions.
 5. **DB schema and migrations**: tables in §4, RLS policies, app role without BYPASSRLS, `audit_event` grants (INSERT and SELECT only).
 6. **Tenant-isolation test suite**: two seeded tenants, with cross-reads through repositories and API asserted empty or 404, cross-writes asserted rejected, and a test that RLS holds even with a missing WHERE clause.
 7. **Customer onboarding kit**: `sub.bicep` and `mg.bicep` for read roles, `export.bicep` (FOCUS or fallback, depending on agreement type, plus storage account and container-scoped Blob Data Reader), and `onboard.sh` / `.ps1` wrappers with dry-run (`what-if`) by default.
