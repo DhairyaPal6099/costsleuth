@@ -93,7 +93,7 @@ Sources: [Lighthouse roles](https://learn.microsoft.com/en-us/azure/lighthouse/c
 |---|---|---|
 | Compute ⚑ | **Container Apps** (app plus jobs) rather than Functions | One image for API, UI and jobs, and the same container locally. Jobs have native cron, no idle cost, and the free grant covers MVP volume. User-assigned MI for the FIC. We avoid the Functions programming model and Python cold-start quirks. |
 | DB ⚑ | **PostgreSQL Flexible Server, Burstable B1ms** (about $13–20/month with 32 GB; check the price in your region) | Always-on, so the Phase 2 scheduler doesn't fight auto-pause. A scheduler polling every few minutes would keep a serverless DB awake and exceed the 100k vCore-s free allowance within days. Native **row-level security** gives defense-in-depth tenant isolation. JSONB for snapshots and evidence. *Alternative:* the Azure SQL free offer at $0 is fine for Phase 1 only. |
-| UI ⚑ | **Server-rendered (FastAPI + Jinja2 + HTMX)** rather than Next.js | One language and one deployable. A read-only dashboard doesn't need a SPA. Easy Auth on Container Apps handles Entra sign-in. Revisit for Phase 4 white-label if needed. |
+| UI ✅ | **Next.js (TypeScript, App Router)**, decided 2026-12-15 | The client is generated from FastAPI's OpenAPI schema so the API contract is typed end to end. Entra sign-in uses Auth.js. |
 | Images | ACR Basic (about $5/month), pulled with the MI | No registry password. |
 | LLM | Anthropic Python SDK, `claude-opus-5-5`, structured outputs, server-side refusal fallback | Explanations only. Model choice is yours; Haiku 5.5 would cost far less per explanation. |
 | IaC / CI | Bicep, plus the Microsoft Graph Bicep extension for the app registration and FIC. GitHub Actions with OIDC into Azure (no secrets), `dev` and `prod` environments, a required reviewer on prod. | |
@@ -120,6 +120,17 @@ The onboarding Bicep (MG and subscription variants) and an `az` CLI wrapper crea
 3. **Structured output** schema: `{summary, claims:[{text, evidence_ids[]}], confidence: conclusive|partial|inconclusive, unknowns[]}`.
 4. **Validator** (deterministic): every claim cites existing evidence IDs, and every number and token in the text appears in the cited evidence. On failure, retry once, then fall back to a template explanation. The prompt instructs the model to return `inconclusive` when no change event explains a driver.
 5. Tokens are re-hydrated to real names **after** validation, inside our boundary. The evidence, its hash, the prompt version, the model and the output are stored.
+
+### Knowledge sources (decided 2026-12-15: Microsoft Learn only)
+- The model never browses the web. It sees only what we put in the prompt.
+- **What happened** comes only from the customer's own data: cost rows, resource changes, Activity Log, metrics, Advisor.
+- **How Azure billing works** comes only from a **curated corpus of Microsoft Learn pages**:
+  - Pages are pulled by a build job through the official Learn MCP server (`https://learn.microsoft.com/api/mcp`) or direct page fetch, from a URL allowlist in the repo.
+  - Each chunk is stored with its URL, `updated_at` and fetch date, and searched with Postgres full-text search plus pgvector.
+  - The corpus is refreshed on a schedule. Diffs are reviewed before they go live.
+  - Every explanation records the corpus snapshot it used.
+- **Order of precedence:** customer data > Learn corpus. If two Learn pages disagree, the newer `updated_at` wins and the explanation notes the conflict. The model is told never to resolve a conflict silently.
+- Every docs-based statement must cite a corpus chunk ID. The validator checks this the same way it checks evidence IDs.
 
 ### Safety model (built in Phase 1, enforced from Phase 2)
 - **Action guard:** a single choke point that every ARM write must pass through. It checks, in order:
@@ -237,7 +248,7 @@ Each task ends with tests passing in CI. Integration tests run only against your
 ## 7. Decisions needed before coding
 
 1. **Database**: Postgres B1ms at about $15–20 a month (recommended), or the Azure SQL free offer at $0 now with a migration before Phase 2?
-2. **UI**: server-rendered HTMX (recommended) or Next.js?
+2. ~~**UI**~~: decided, Next.js (TypeScript).
 3. **LLM model**: `claude-opus-5-5` (default) or a cheaper model such as Haiku 5.5 for explanations?
 4. **MSP cost data**: do you accept that non-CSP Lighthouse partners also need our app consented in each client tenant for cost reads (§1 #3)?
 5. **Sandbox agreement type**: run `az billing account list --query "[].agreementType"`. MOSP means no FOCUS, so we'd test the fallback path, and MCA tests FOCUS. Free-trial and sponsorship offers can limit Cost Management.
