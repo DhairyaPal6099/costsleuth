@@ -4,7 +4,21 @@ Open-source, self-hostable FinOps tool for Azure (AWS and GCP planned). It reads
 
 Runs on your own machine with `docker compose`, using your choice of LLM: Anthropic, OpenAI, or a local model through Ollama.
 
-Status: planning. See [docs/architecture-plan.md](docs/architecture-plan.md).
+Status: early development (Phase 1). See [docs/architecture-plan.md](docs/architecture-plan.md).
+
+## Development
+
+Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv sync
+cp .env.example .env              # set COSTSLEUTH_ALLOWED_TENANT_IDS
+uv run pre-commit install
+uv run pytest                     # unit tests; never touch a real tenant
+uv run costsleuth check-config
+```
+
+CostSleuth refuses to target any Entra tenant that isn't in `COSTSLEUTH_ALLOWED_TENANT_IDS`. Tests that call a real tenant are marked `sandbox` and run only with `uv run pytest -m sandbox`.
 
 ## License
 
