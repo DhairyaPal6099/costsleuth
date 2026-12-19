@@ -20,6 +20,8 @@ uv run costsleuth check-config
 
 CostSleuth refuses to target any Entra tenant that isn't in `COSTSLEUTH_ALLOWED_TENANT_IDS`. Tests that call a real tenant are marked `sandbox` and run only with `uv run pytest -m sandbox`.
 
+Azure sign-in defaults to your `az login` (`COSTSLEUTH_AZURE_AUTH=cli`); a service principal with a certificate is also supported. Every token request is checked against the allowlist, and so is the tenant of the token that comes back. For the sandbox tests, run `az login --tenant <sandbox tenant>` first and set `COSTSLEUTH_SANDBOX_TENANT_ID`.
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

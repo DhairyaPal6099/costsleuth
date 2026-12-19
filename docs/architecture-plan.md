@@ -1,6 +1,6 @@
 # CostSleuth: verified assumptions, architecture, Phase 1 plan
 
-Status: **Phase 1 approved 2026-12-16; in progress.** Task 1 (repo bootstrap) done.
+Status: **Phase 1 approved 2026-12-16; in progress.** Task 1 (repo bootstrap) done. Task 4 (credential provider) done; its sandbox test awaits a run against the sandbox tenant.
 Docs verified: 2026-12-15 against Microsoft Learn (links in §1).
 
 ---

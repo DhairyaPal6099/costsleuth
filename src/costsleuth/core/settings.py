@@ -7,10 +7,11 @@ every call that targets an Entra tenant must pass ``Settings.require_tenant``.
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Annotated
+from pathlib import Path
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -33,6 +34,13 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://costsleuth:costsleuth@localhost:5432/costsleuth"
     log_level: str = Field(default="INFO", pattern=r"^(DEBUG|INFO|WARNING|ERROR|CRITICAL)$")
 
+    # How to authenticate to Azure: "cli" (the operator's az login), "default"
+    # (DefaultAzureCredential chain, minus interactive browser), or "certificate"
+    # (service principal; needs azure_client_id and azure_certificate_path).
+    azure_auth: Literal["cli", "default", "certificate"] = "cli"
+    azure_client_id: str | None = None
+    azure_certificate_path: Path | None = None
+
     @field_validator("allowed_tenant_ids", mode="before")
     @classmethod
     def _parse_tenant_ids(cls, value: object) -> object:
@@ -46,6 +54,17 @@ class Settings(BaseSettings):
         if not value:
             raise ValueError("COSTSLEUTH_ALLOWED_TENANT_IDS must list at least one tenant ID")
         return value
+
+    @model_validator(mode="after")
+    def _certificate_auth_complete(self) -> Self:
+        if self.azure_auth == "certificate" and not (
+            self.azure_client_id and self.azure_certificate_path
+        ):
+            raise ValueError(
+                "COSTSLEUTH_AZURE_AUTH=certificate needs COSTSLEUTH_AZURE_CLIENT_ID "
+                "and COSTSLEUTH_AZURE_CERTIFICATE_PATH"
+            )
+        return self
 
     def require_tenant(self, tenant_id: UUID | str) -> UUID:
         """Return the tenant ID as a UUID, or raise if it is not allowlisted."""
