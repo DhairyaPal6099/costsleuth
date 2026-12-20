@@ -108,6 +108,28 @@ def _ingest_costs(settings: Settings, tenant_id: UUID, entra_tenant_id: str, day
     return 0
 
 
+def _sim_seed(settings: Settings, name: str) -> int:
+    from datetime import UTC, datetime, timedelta
+
+    from costsleuth.db.session import create_app_engine
+    from costsleuth.sim.seed import SimulationExistsError, seed, sim_tenant_id
+
+    engine = create_app_engine(settings.database_url)
+    try:
+        # Cost data lags about a day, so the simulation ends yesterday, like real data.
+        scenario = seed(engine, name, end=datetime.now(UTC).date() - timedelta(days=1))
+    except SimulationExistsError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 1
+    finally:
+        engine.dispose()
+    sys.stdout.write(
+        f"ok: simulated tenant {sim_tenant_id(name)}: {len(scenario.costs)} cost rows, "
+        f"{scenario.start} to {scenario.end}, {len(scenario.spikes)} injected spikes\n"
+    )
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="costsleuth")
     parser.add_argument("--version", action="version", version=f"costsleuth {__version__}")
@@ -141,6 +163,9 @@ def _parser() -> argparse.ArgumentParser:
     cost.add_argument(
         "--days", type=int, default=3, help="days back from today (default 3; 90 to backfill)"
     )
+    sim = sub.add_parser("sim", help="simulated data").add_subparsers(dest="action", required=True)
+    seed = sim.add_parser("seed", help="create a simulated tenant with 90 days of data")
+    seed.add_argument("--tenant", default="demo", help="name of the simulated tenant")
     return parser
 
 
@@ -162,6 +187,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return _ingest_inventory(settings, args.tenant, args.entra_tenant_id)
             case "ingest", "changes":
                 return _ingest_changes(settings, args.tenant, args.entra_tenant_id)
+            case "sim", "seed":
+                return _sim_seed(settings, args.tenant)
             case "ingest", "costs":
                 return _ingest_costs(settings, args.tenant, args.entra_tenant_id, args.days)
     except TenantNotAllowedError as exc:

@@ -17,6 +17,7 @@ uv run pre-commit install
 uv run pytest                     # unit tests; never touch a real tenant
 uv run costsleuth check-config
 uv run costsleuth db upgrade      # needs PostgreSQL 15+; see .env.example
+uv run costsleuth sim seed --tenant demo   # 90 days of simulated data, no Azure needed
 uv run costsleuth tenant add --entra-tenant-id <id> --name <name>   # prints the CostSleuth tenant ID
 uv run costsleuth ingest inventory --tenant <CostSleuth tenant ID> --entra-tenant-id <id>
 uv run costsleuth ingest changes --tenant <CostSleuth tenant ID> --entra-tenant-id <id>
