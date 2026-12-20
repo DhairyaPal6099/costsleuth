@@ -21,14 +21,17 @@ from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Engine, update
+from sqlalchemy import Engine
 from sqlalchemy.dialects.postgresql import insert
 
 from costsleuth.azure import resource_graph
 from costsleuth.azure.arm import list_subscriptions
 from costsleuth.azure.http import AzureClient
-from costsleuth.db.models import IngestionRun, ResourceSnapshot, Tenant
+from costsleuth.db.models import ResourceSnapshot
 from costsleuth.db.session import tenant_session
+from costsleuth.ingest.runs import WrongTenantError, check_row_tenant, entra_tenant_of, recorded_run
+
+__all__ = ["InventoryResult", "WrongTenantError", "ingest_inventory"]
 
 log = logging.getLogger(__name__)
 
@@ -39,10 +42,7 @@ resources
 | order by id asc
 """
 _UPSERT_CHUNK = 1000
-
-
-class WrongTenantError(RuntimeError):
-    """Azure returned data for a tenant other than the one being ingested."""
+_UPDATABLE = ("type", "sku", "location", "resource_group", "subscription_id", "tags", "props_hash")
 
 
 @dataclass(frozen=True)
@@ -99,27 +99,13 @@ def ingest_inventory(
 ) -> InventoryResult:
     """Snapshot the tenant's resources into ``resource_snapshot``."""
     day = snapshot_date or datetime.now(UTC).date()
-    with tenant_session(engine, tenant_id) as s:
-        tenant = s.get(Tenant, tenant_id)
-        if tenant is None:
-            raise LookupError(f"tenant {tenant_id} is not registered")
-        if tenant.entra_tenant_id != client.tenant_id:
-            raise WrongTenantError(
-                f"tenant {tenant_id} is Entra tenant {tenant.entra_tenant_id}, "
-                f"but the Azure client is signed in to {client.tenant_id}"
-            )
-        entra_tenant = tenant.entra_tenant_id
-        run = IngestionRun(tenant_id=tenant_id, source="arg", scope="inventory")
-        s.add(run)
-        s.flush()
-        run_id = run.id
+    entra_tenant = entra_tenant_of(engine, client, tenant_id)
 
-    try:
+    with recorded_run(engine, tenant_id, "arg", "inventory", day, day) as run:
         subs = list(subscriptions) if subscriptions is not None else list_subscriptions(client)
         snapshots: dict[str, dict[str, Any]] = {}
         for row in resource_graph.query(client, INVENTORY_KQL, subs):
-            if UUID(row["tenantId"]) != entra_tenant:
-                raise WrongTenantError(f"resource {row['id']} belongs to tenant {row['tenantId']}")
+            check_row_tenant(row.get("tenantId"), entra_tenant, f"resource {row['id']}")
             snap = to_snapshot(row, tenant_id, day)
             snapshots[snap["resource_id"]] = snap  # an unstable page can repeat a row
 
@@ -130,32 +116,10 @@ def ingest_inventory(
                 s.execute(
                     stmt.on_conflict_do_update(
                         index_elements=["tenant_id", "resource_id", "snapshot_date"],
-                        set_={
-                            c: stmt.excluded[c]
-                            for c in rows[0]
-                            if c not in {"tenant_id", "resource_id", "snapshot_date"}
-                        },
+                        set_={c: stmt.excluded[c] for c in _UPDATABLE},
                     )
                 )
-            s.execute(
-                update(IngestionRun)
-                .where(IngestionRun.id == run_id)
-                .values(
-                    status="succeeded",
-                    rows=len(rows),
-                    finished_at=datetime.now(UTC),
-                    window_start=day,
-                    window_end=day,
-                )
-            )
-    except Exception as exc:
-        with tenant_session(engine, tenant_id) as s:
-            s.execute(
-                update(IngestionRun)
-                .where(IngestionRun.id == run_id)
-                .values(status="failed", finished_at=datetime.now(UTC), error=str(exc)[:2000])
-            )
-        raise
+        run.rows = len(rows)
 
     log.info("inventory: %d resources in %d subscriptions", len(rows), len(subs))
-    return InventoryResult(run_id, len(subs), len(rows))
+    return InventoryResult(run.id, len(subs), len(rows))
