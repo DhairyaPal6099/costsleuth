@@ -5,7 +5,6 @@ Header names and example values follow Microsoft Learn (see costsleuth.azure.htt
 
 from __future__ import annotations
 
-import random
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -13,7 +12,6 @@ from uuid import UUID
 
 import httpx
 import pytest
-from azure.core.credentials import AccessToken
 
 from costsleuth.azure.http import (
     ARG_REMAINING,
@@ -22,7 +20,6 @@ from costsleuth.azure.http import (
     QPU_REMAINING,
     QPU_RETRY_AFTER,
     Api,
-    ArgPacer,
     AzureClient,
     AzureRequestError,
     QpuBudget,
@@ -35,31 +32,10 @@ from costsleuth.azure.http import (
     parse_retry_after,
     server_wait_hint,
 )
+from fakes import FakeClock, fake_client
 
 TENANT = UUID("11111111-1111-1111-1111-111111111111")
 SUBS = "/subscriptions?api-version=2022-12-01"
-
-
-class FakeClock:
-    def __init__(self) -> None:
-        self.now = 1000.0
-        self.sleeps: list[float] = []
-
-    def __call__(self) -> float:
-        return self.now
-
-    def sleep(self, seconds: float) -> None:
-        self.sleeps.append(seconds)
-        self.now += seconds
-
-
-class FakeCredential:
-    def __init__(self) -> None:
-        self.calls = 0
-
-    def get_token(self, *scopes: str, **kwargs: Any) -> AccessToken:
-        self.calls += 1
-        return AccessToken("tok", 4_102_444_800)
 
 
 Responder = Callable[[httpx.Request], httpx.Response]
@@ -89,16 +65,7 @@ def clock() -> FakeClock:
 
 
 def client(clock: FakeClock, handler: Responder, **kwargs: Any) -> AzureClient:
-    kwargs.setdefault("qpu_budget", QpuBudget(clock=clock, sleep=clock.sleep))
-    kwargs.setdefault("arg_pacer", ArgPacer(clock=clock, sleep=clock.sleep, rng=random.Random(1)))
-    return AzureClient(
-        FakeCredential(),
-        TENANT,
-        transport=httpx.MockTransport(handler),
-        sleep=clock.sleep,
-        rng=random.Random(0),
-        **kwargs,
-    )
+    return fake_client(handler, TENANT, clock, **kwargs)
 
 
 # ------------------------------------------------------------------------ parsing
