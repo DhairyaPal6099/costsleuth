@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from sqlalchemy import ForeignKeyConstraint, Table
@@ -8,6 +9,7 @@ from sqlalchemy import ForeignKeyConstraint, Table
 from costsleuth.cli import main
 from costsleuth.db.models import Base
 
+UNLISTED = "99999999-9999-9999-9999-999999999999"
 TABLES = list(Base.metadata.tables.values())
 
 
@@ -33,3 +35,22 @@ def test_db_upgrade_needs_admin_url(
     monkeypatch.delenv("COSTSLEUTH_DATABASE_ADMIN_URL", raising=False)
     assert main(["db", "upgrade"]) == 2
     assert "COSTSLEUTH_DATABASE_ADMIN_URL" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["tenant", "add", "--entra-tenant-id", UNLISTED, "--name", "x"],
+        ["ingest", "inventory", "--tenant", str(UUID(int=1)), "--entra-tenant-id", UNLISTED],
+    ],
+)
+def test_cli_refuses_unlisted_tenants(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("COSTSLEUTH_ALLOWED_TENANT_IDS", "11111111-1111-1111-1111-111111111111")
+    assert main(argv) == 2
+    assert "refused" in capsys.readouterr().err

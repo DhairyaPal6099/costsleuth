@@ -1,17 +1,18 @@
-"""Command-line entry point. Subcommands (ingest, detect, sim, ...) are added in later tasks."""
+"""Command-line entry point."""
 
 from __future__ import annotations
 
 import argparse
 import sys
 from collections.abc import Sequence
+from uuid import UUID, uuid4
 
 from psycopg import Error as PsycopgError
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from costsleuth import __version__
-from costsleuth.core.settings import Settings, get_settings
+from costsleuth.core.settings import Settings, TenantNotAllowedError, get_settings
 from costsleuth.db import migrate
 
 
@@ -28,24 +29,89 @@ def _db_upgrade(settings: Settings) -> int:
     return 0
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def _tenant_add(settings: Settings, entra_tenant_id: str, name: str) -> int:
+    from costsleuth.db.models import Tenant
+    from costsleuth.db.session import create_app_engine, tenant_session
+
+    entra = settings.require_tenant(entra_tenant_id)
+    tenant_id = uuid4()
+    engine = create_app_engine(settings.database_url)
+    try:
+        with tenant_session(engine, tenant_id) as s:
+            s.add(Tenant(id=tenant_id, display_name=name, entra_tenant_id=entra))
+    finally:
+        engine.dispose()
+    sys.stdout.write(f"ok: tenant {tenant_id} (Entra tenant {entra})\n")
+    return 0
+
+
+def _ingest_inventory(settings: Settings, tenant_id: UUID, entra_tenant_id: str) -> int:
+    from costsleuth.azure.credentials import get_credential
+    from costsleuth.azure.http import AzureClient
+    from costsleuth.db.session import create_app_engine
+    from costsleuth.ingest.inventory import ingest_inventory
+
+    entra = settings.require_tenant(entra_tenant_id)
+    engine = create_app_engine(settings.database_url)
+    try:
+        with AzureClient(get_credential(settings, entra), entra) as client:
+            result = ingest_inventory(engine, client, tenant_id)
+    finally:
+        engine.dispose()
+    sys.stdout.write(
+        f"ok: {result.resources} resources in {result.subscriptions} subscriptions "
+        f"(run {result.run_id})\n"
+    )
+    return 0
+
+
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="costsleuth")
     parser.add_argument("--version", action="version", version=f"costsleuth {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("check-config", help="validate settings and print the tenant allowlist")
-    db = sub.add_parser("db", help="manage the database schema")
-    db_sub = db.add_subparsers(dest="db_command", required=True)
-    db_sub.add_parser("upgrade", help="apply migrations and set up the app's database role")
-    args = parser.parse_args(argv)
 
+    db = sub.add_parser("db", help="manage the database schema").add_subparsers(
+        dest="action", required=True
+    )
+    db.add_parser("upgrade", help="apply migrations and set up the app's database role")
+
+    tenant = sub.add_parser("tenant", help="manage tenants").add_subparsers(
+        dest="action", required=True
+    )
+    add = tenant.add_parser("add", help="register an allowlisted Entra tenant")
+    add.add_argument("--entra-tenant-id", required=True)
+    add.add_argument("--name", required=True)
+
+    ingest = sub.add_parser("ingest", help="copy data from Azure").add_subparsers(
+        dest="action", required=True
+    )
+    inv = ingest.add_parser("inventory", help="snapshot today's resources")
+    inv.add_argument("--tenant", required=True, type=UUID, help="CostSleuth tenant ID")
+    inv.add_argument("--entra-tenant-id", required=True)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
     try:
         settings = get_settings()
     except ValidationError as exc:
         sys.stderr.write(f"invalid configuration:\n{exc}\n")
         return 2
 
-    if args.command == "db":
-        return _db_upgrade(settings)
+    try:
+        match args.command, getattr(args, "action", None):
+            case "db", "upgrade":
+                return _db_upgrade(settings)
+            case "tenant", "add":
+                return _tenant_add(settings, args.entra_tenant_id, args.name)
+            case "ingest", "inventory":
+                return _ingest_inventory(settings, args.tenant, args.entra_tenant_id)
+    except TenantNotAllowedError as exc:
+        sys.stderr.write(f"refused: {exc}\n")
+        return 2
+
     tenants = ", ".join(sorted(str(t) for t in settings.allowed_tenant_ids))
     sys.stdout.write(f"ok: allowed tenants = {tenants}\n")
     return 0
