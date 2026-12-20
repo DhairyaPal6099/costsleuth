@@ -20,6 +20,7 @@ uv run costsleuth db upgrade      # needs PostgreSQL 15+; see .env.example
 uv run costsleuth tenant add --entra-tenant-id <id> --name <name>   # prints the CostSleuth tenant ID
 uv run costsleuth ingest inventory --tenant <CostSleuth tenant ID> --entra-tenant-id <id>
 uv run costsleuth ingest changes --tenant <CostSleuth tenant ID> --entra-tenant-id <id>
+uv run costsleuth ingest costs --tenant <CostSleuth tenant ID> --entra-tenant-id <id> --days 90
 ```
 
 CostSleuth refuses to target any Entra tenant that isn't in `COSTSLEUTH_ALLOWED_TENANT_IDS`. Tests that call a real tenant are marked `sandbox` and run only with `uv run pytest -m sandbox`.

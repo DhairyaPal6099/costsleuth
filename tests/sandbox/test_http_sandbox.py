@@ -73,3 +73,20 @@ def test_cost_query_reports_qpu(azure: AzureClient) -> None:
     print(f"{QPU_REMAINING}: {r.headers.get(QPU_REMAINING)!r}")
     assert parse_qpu_remaining(r.headers.get(QPU_CONSUMED))
     assert parse_qpu_remaining(r.headers.get(QPU_REMAINING))
+
+
+@pytest.mark.sandbox
+def test_cost_query_shape_matches_our_assumptions(azure: AzureClient) -> None:
+    """Dimension names, the Cost column and UsageDate format (undocumented on Learn)."""
+    from datetime import UTC, datetime, timedelta
+
+    from costsleuth.azure.cost_query import query_subscription
+
+    with azure:
+        subs = azure.request("GET", "/subscriptions?api-version=2022-12-01").json()["value"]
+        end = datetime.now(UTC).date()
+        result = query_subscription(
+            azure, UUID(subs[0]["subscriptionId"]), "AmortizedCost", end - timedelta(days=7), end
+        )
+    print(f"{len(result.rows)} rows, {result.qpu} QPU; first: {result.rows[:1]}")
+    assert result.qpu > 0

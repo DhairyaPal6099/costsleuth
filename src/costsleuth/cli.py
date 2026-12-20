@@ -86,6 +86,28 @@ def _ingest_changes(settings: Settings, tenant_id: UUID, entra_tenant_id: str) -
     return 0
 
 
+def _ingest_costs(settings: Settings, tenant_id: UUID, entra_tenant_id: str, days: int) -> int:
+    from datetime import UTC, datetime, timedelta
+
+    from costsleuth.azure.credentials import get_credential
+    from costsleuth.azure.http import AzureClient
+    from costsleuth.db.session import create_app_engine
+    from costsleuth.ingest.costs import ingest_costs
+
+    entra = settings.require_tenant(entra_tenant_id)
+    end = datetime.now(UTC).date()
+    engine = create_app_engine(settings.database_url)
+    try:
+        with AzureClient(get_credential(settings, entra), entra) as client:
+            result = ingest_costs(engine, client, tenant_id, start=end - timedelta(days=days))
+    finally:
+        engine.dispose()
+    sys.stdout.write(
+        f"ok: {result.rows} cost rows in {result.subscriptions} subscriptions, {result.qpu} QPU\n"
+    )
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="costsleuth")
     parser.add_argument("--version", action="version", version=f"costsleuth {__version__}")
@@ -113,6 +135,12 @@ def _parser() -> argparse.ArgumentParser:
     chg = ingest.add_parser("changes", help="copy the last 14 days of resource changes")
     chg.add_argument("--tenant", required=True, type=UUID, help="CostSleuth tenant ID")
     chg.add_argument("--entra-tenant-id", required=True)
+    cost = ingest.add_parser("costs", help="replace daily costs for the last few days")
+    cost.add_argument("--tenant", required=True, type=UUID, help="CostSleuth tenant ID")
+    cost.add_argument("--entra-tenant-id", required=True)
+    cost.add_argument(
+        "--days", type=int, default=3, help="days back from today (default 3; 90 to backfill)"
+    )
     return parser
 
 
@@ -134,6 +162,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return _ingest_inventory(settings, args.tenant, args.entra_tenant_id)
             case "ingest", "changes":
                 return _ingest_changes(settings, args.tenant, args.entra_tenant_id)
+            case "ingest", "costs":
+                return _ingest_costs(settings, args.tenant, args.entra_tenant_id, args.days)
     except TenantNotAllowedError as exc:
         sys.stderr.write(f"refused: {exc}\n")
         return 2
