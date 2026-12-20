@@ -31,7 +31,13 @@ class Settings(BaseSettings):
     # Comma-separated Entra tenant IDs this install may talk to. Required, non-empty.
     allowed_tenant_ids: Annotated[frozenset[UUID], NoDecode]
 
-    database_url: str = "postgresql+psycopg://costsleuth:costsleuth@localhost:5432/costsleuth"
+    # The app's own login. `costsleuth db upgrade` creates it; it must not own the tables.
+    database_url: str = Field(
+        default="postgresql+psycopg://costsleuth_service:costsleuth@localhost:5432/costsleuth",
+        repr=False,
+    )
+    # Owner of the schema. Only `costsleuth db upgrade` needs it.
+    database_admin_url: str | None = Field(default=None, repr=False)
     log_level: str = Field(default="INFO", pattern=r"^(DEBUG|INFO|WARNING|ERROR|CRITICAL)$")
 
     # How to authenticate to Azure: "cli" (the operator's az login), "default"
