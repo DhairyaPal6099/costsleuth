@@ -1,6 +1,6 @@
 # CostSleuth: verified assumptions, architecture, Phase 1 plan
 
-Status: **Phase 1 approved 2026-12-16; in progress.** Task 1 (repo bootstrap) done. Task 4 (credential provider) done; its sandbox test awaits a run against the sandbox tenant. Task 5 (DB schema) is written; its tests need a PostgreSQL server and run in CI.
+Status: **Phase 1 approved 2026-12-16; in progress.** Task 1 (repo bootstrap) done. Task 4 (credential provider) done; its sandbox test awaits a run against the sandbox tenant. Task 5 (DB schema, RLS) done and green in CI. Task 9 (HTTP and retry layer) done; its sandbox test confirms the QPU header format, which Learn doesn't document.
 Docs verified: 2026-12-15 against Microsoft Learn (links in §1).
 
 ---
