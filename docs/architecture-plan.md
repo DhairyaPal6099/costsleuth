@@ -1,6 +1,6 @@
 # CostSleuth: verified assumptions, architecture, Phase 1 plan
 
-Status: **Phase 1 approved 2026-12-16; in progress.** Task 1 (repo bootstrap) done. Task 4 (credential provider) done; its sandbox test awaits a run against the sandbox tenant.
+Status: **Phase 1 approved 2026-12-16; in progress.** Task 1 (repo bootstrap) done. Task 4 (credential provider) done; its sandbox test awaits a run against the sandbox tenant. Task 5 (DB schema) is written; its tests need a PostgreSQL server and run in CI.
 Docs verified: 2026-12-15 against Microsoft Learn (links in §1).
 
 ---
@@ -229,7 +229,7 @@ Every table has `tenant_id uuid not null` and an RLS policy. Money is stored as 
 | `explanation` | tenant_id, anomaly_id, evidence jsonb, evidence_sha256, prompt_version, model, output jsonb, validation (pass/fallback), created_at |
 | `advisor_rec` | tenant_id, rec_id, resource_id, impact, annual_savings, currency, status, raw jsonb, first_seen, last_seen |
 | `audit_event` | tenant_id, seq, at, actor (user oid / system), action, target, before jsonb, after jsonb, result, prev_hash, hash (append-only) |
-| *Phase 2–3* | `schedule`, `action_plan`, `approval`, `action_execution`, `savings_baseline`, `savings_measurement` |
+| *Phase 2–3* (added with those phases) | `schedule`, `action_plan`, `approval`, `action_execution`, `savings_baseline`, `savings_measurement` |
 
 **Savings method** (Phase 2 and 3; data captured from Phase 1):
 - The baseline is the resource's **amortized** effective hourly rate from the trailing 14 days of the customer's own cost data, frozen and hashed when the action happens.
