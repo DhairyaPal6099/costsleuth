@@ -25,6 +25,8 @@ def entra_tenant_of(engine: Engine, client: AzureClient, tenant_id: UUID) -> UUI
         tenant = s.get(Tenant, tenant_id)
         if tenant is None:
             raise LookupError(f"tenant {tenant_id} is not registered")
+        if tenant.simulated:
+            raise WrongTenantError(f"tenant {tenant_id} is simulated; it has no Azure data")
         if tenant.entra_tenant_id != client.tenant_id:
             raise WrongTenantError(
                 f"tenant {tenant_id} is Entra tenant {tenant.entra_tenant_id}, "

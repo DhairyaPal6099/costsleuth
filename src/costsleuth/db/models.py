@@ -92,6 +92,8 @@ class Tenant(Base):
     partner_id: Mapped[str | None]
     agreement_type: Mapped[str | None]  # unknown until onboarding detects it
     billing_currency: Mapped[str | None]
+    # Simulator data (costsleuth.sim): never billed, always labelled as simulated.
+    simulated: Mapped[bool] = mapped_column(server_default=text("false"))
     kill_switch: Mapped[bool] = mapped_column(server_default=text("false"))
     actions_enabled: Mapped[bool] = mapped_column(server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
@@ -129,7 +131,7 @@ class IngestionRun(TenantOwned, Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "id"),
         Index(None, "tenant_id", "source", "started_at"),
-        _one_of("source", "query", "export", "arg", "activity", "advisor"),
+        _one_of("source", "query", "export", "arg", "activity", "advisor", "sim"),
         _one_of("status", "running", "succeeded", "failed"),
     )
 
@@ -171,7 +173,7 @@ class ResourceChange(TenantOwned, Base):
         Index(None, "tenant_id", "resource_id", "change_time"),
         _one_of("change_type", "create", "update", "delete", "action"),
         _one_of("actor_type", "user", "service_principal", "system", "unknown"),
-        _one_of("source", "arg", "activity"),
+        _one_of("source", "arg", "activity", "sim"),
         _lower("resource_id"),
     )
 
