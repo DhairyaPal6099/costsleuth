@@ -65,8 +65,16 @@ class FakeAzure:
         self.rows = rows
         self.page_size = 2
         self.arg_bodies: list[dict[str, Any]] = []
+        self.activity = {}
+        self.activity_requests: list[httpx.Request] = []
+
+    activity: dict[str, list[dict[str, Any]]]  # subscription ID -> events
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/eventtypes/management/values"):
+            self.activity_requests.append(request)
+            sub = request.url.path.split("/")[2]
+            return httpx.Response(200, json={"value": self.activity.get(sub, [])})
         if request.url.path == "/subscriptions":
             tid = str(self.tenant_id)
             listed = [{"subscriptionId": str(s), "tenantId": tid, "state": "Enabled"}

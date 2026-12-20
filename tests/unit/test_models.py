@@ -42,6 +42,7 @@ def test_db_upgrade_needs_admin_url(
     [
         ["tenant", "add", "--entra-tenant-id", UNLISTED, "--name", "x"],
         ["ingest", "inventory", "--tenant", str(UUID(int=1)), "--entra-tenant-id", UNLISTED],
+        ["ingest", "changes", "--tenant", str(UUID(int=1)), "--entra-tenant-id", UNLISTED],
     ],
 )
 def test_cli_refuses_unlisted_tenants(

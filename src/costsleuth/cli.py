@@ -65,6 +65,27 @@ def _ingest_inventory(settings: Settings, tenant_id: UUID, entra_tenant_id: str)
     return 0
 
 
+def _ingest_changes(settings: Settings, tenant_id: UUID, entra_tenant_id: str) -> int:
+    from costsleuth.azure.credentials import get_credential
+    from costsleuth.azure.http import AzureClient
+    from costsleuth.db.session import create_app_engine
+    from costsleuth.ingest.changes import ingest_changes
+
+    entra = settings.require_tenant(entra_tenant_id)
+    engine = create_app_engine(settings.database_url)
+    try:
+        with AzureClient(get_credential(settings, entra), entra) as client:
+            result = ingest_changes(engine, client, tenant_id)
+    finally:
+        engine.dispose()
+    sys.stdout.write(
+        f"ok: {result.arg_changes} new Resource Graph changes and "
+        f"{result.activity_changes} new Activity Log events in "
+        f"{result.subscriptions} subscriptions\n"
+    )
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="costsleuth")
     parser.add_argument("--version", action="version", version=f"costsleuth {__version__}")
@@ -89,6 +110,9 @@ def _parser() -> argparse.ArgumentParser:
     inv = ingest.add_parser("inventory", help="snapshot today's resources")
     inv.add_argument("--tenant", required=True, type=UUID, help="CostSleuth tenant ID")
     inv.add_argument("--entra-tenant-id", required=True)
+    chg = ingest.add_parser("changes", help="copy the last 14 days of resource changes")
+    chg.add_argument("--tenant", required=True, type=UUID, help="CostSleuth tenant ID")
+    chg.add_argument("--entra-tenant-id", required=True)
     return parser
 
 
@@ -108,6 +132,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return _tenant_add(settings, args.entra_tenant_id, args.name)
             case "ingest", "inventory":
                 return _ingest_inventory(settings, args.tenant, args.entra_tenant_id)
+            case "ingest", "changes":
+                return _ingest_changes(settings, args.tenant, args.entra_tenant_id)
     except TenantNotAllowedError as exc:
         sys.stderr.write(f"refused: {exc}\n")
         return 2

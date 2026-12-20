@@ -1,6 +1,6 @@
 # CostSleuth: verified assumptions, architecture, Phase 1 plan
 
-Status: **Phase 1 approved 2026-12-16; in progress.** Task 1 (repo bootstrap) done. Task 4 (credential provider) done; its sandbox test awaits a run against the sandbox tenant. Task 5 (DB schema, RLS) done and green in CI. Task 9 (HTTP and retry layer) done; its sandbox test confirms the QPU header format, which Learn doesn't document. Task 10 (inventory ingest) done; it lists subscriptions explicitly and drops any row whose `tenantId` isn't the target tenant, because Learn doesn't say whether tenant-scope ARG queries include Lighthouse-delegated subscriptions.
+Status: **Phase 1 approved 2026-12-16; in progress.** Task 1 (repo bootstrap) done. Task 4 (credential provider) done; its sandbox test awaits a run against the sandbox tenant. Task 5 (DB schema, RLS) done and green in CI. Task 9 (HTTP and retry layer) done; its sandbox test confirms the QPU header format, which Learn doesn't document. Task 10 (inventory ingest) done; it lists subscriptions explicitly and drops any row whose `tenantId` isn't the target tenant, because Learn doesn't say whether tenant-scope ARG queries include Lighthouse-delegated subscriptions. Task 11 (change ingest) done: ARG `resourcechanges` (14-day re-read) and Activity Log (succeeded Administrative and Autoscale writes, deletes and actions), deduplicated on each source's event ID; `changedBy`, `caller` and `claims` are dropped and emails in diffs redacted.
 Docs verified: 2026-12-15 against Microsoft Learn (links in §1).
 
 ---
