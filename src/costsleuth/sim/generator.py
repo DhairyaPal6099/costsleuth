@@ -192,11 +192,21 @@ def _props_hash(config: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
 
 
-def generate(name: str = "demo", *, end: date, seed: int = 42, days: int = DAYS) -> Scenario:
+def generate(
+    name: str = "demo",
+    *,
+    end: date,
+    seed: int = 42,
+    days: int = DAYS,
+    inject: bool = True,
+    noise: float = NOISE,
+) -> Scenario:
     """Build the scenario ending on ``end`` (inclusive).
 
     The script is 90 days long; with a different ``days`` the spikes stay the same
     distance from ``end``, and a longer window adds steady history before them.
+    ``inject=False`` gives the same tenant with no spikes and no spike changes:
+    the control for measuring false alarms.
     """
     rng = random.Random(f"{seed}:{name}")  # noqa: S311 (simulation, not security)
     start = end - timedelta(days=days - 1)
@@ -210,7 +220,7 @@ def generate(name: str = "demo", *, end: date, seed: int = 42, days: int = DAYS)
         spikes=[],
     )
     offset = days - DAYS  # keep the spikes at the end of a longer or shorter window
-    for s in SPIKES:
+    for s in SPIKES if inject else ():
         scenario.spikes.append(
             (s, start + timedelta(days=s.start_day + offset), scenario.resource_id(s.resource))
         )
@@ -219,19 +229,21 @@ def generate(name: str = "demo", *, end: date, seed: int = 42, days: int = DAYS)
         d = start + timedelta(days=i)
         k = i - offset  # day index in the 90-day script
         for res_name, res in RESOURCES.items():
-            if res.created_day and k < res.created_day:
+            if res.created_day and (k < res.created_day or not inject):
                 continue
             rid = resource_id(sub, res)
-            for meter, actual, amortized in _COSTS[res_name](k, d):
+            # Every spike starts on day 60 or later; without them, day 59 continues.
+            script_day = k if inject else min(k, SPIKES[0].start_day - 1)
+            for meter, actual, amortized in _COSTS[res_name](script_day, d):
                 if actual == 0 and amortized == 0:
                     continue
-                factor = rng.gauss(1.0, NOISE)
+                factor = rng.gauss(1.0, noise)
                 scenario.costs.append(
                     _cost_row(sub, d, rid, res.resource_group, meter,
                               _money(actual * factor), _money(amortized * factor))
                 )  # fmt: skip
-            sku = _sku(res_name, k)
-            capacity = (2 if k < 70 else 6) if res_name == "vmss-api" else None
+            sku = _sku(res_name, script_day)
+            capacity = (2 if script_day < 70 else 6) if res_name == "vmss-api" else None
             scenario.snapshots.append(
                 {
                     "resource_id": rid,
@@ -274,6 +286,8 @@ def generate(name: str = "demo", *, end: date, seed: int = 42, days: int = DAYS)
 
     change(20, "app-plan-portal", "update", "user", diff("tags.owner", "null", "team-portal"))
     change(50, "sqldb-orders", "update", "user", diff("tags.costcenter", "100", "200"))
+    if not inject:
+        return scenario
     change(
         60,
         "vm-web-1",

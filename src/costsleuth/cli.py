@@ -130,6 +130,36 @@ def _sim_seed(settings: Settings, name: str) -> int:
     return 0
 
 
+def _sim_eval(seeds: int, noise: float) -> int:
+    from datetime import date
+
+    from costsleuth.sim.evaluate import evaluate, render
+
+    if seeds < 1 or not 0 <= noise < 1:
+        sys.stderr.write("--seeds must be at least 1 and --noise between 0 and 1\n")
+        return 2
+    # A fixed end date keeps the scorecard reproducible from run to run.
+    report = evaluate(range(1, seeds + 1), end=date(2026, 12, 20), noise=noise)
+    sys.stdout.write(render(report) + "\n")
+    return 0
+
+
+def _detect(settings: Settings, tenant_id: UUID) -> int:
+    from costsleuth.analysis.detect import run_detection
+    from costsleuth.db.session import create_app_engine
+
+    engine = create_app_engine(settings.database_url)
+    try:
+        result = run_detection(engine, tenant_id)
+    except (SQLAlchemyError, PsycopgError) as exc:
+        sys.stderr.write(f"database error: {exc}\n")
+        return 1
+    finally:
+        engine.dispose()
+    sys.stdout.write(f"ok: {result.anomalies} anomalies ({result.provisional} provisional)\n")
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="costsleuth")
     parser.add_argument("--version", action="version", version=f"costsleuth {__version__}")
@@ -166,11 +196,19 @@ def _parser() -> argparse.ArgumentParser:
     sim = sub.add_parser("sim", help="simulated data").add_subparsers(dest="action", required=True)
     seed = sim.add_parser("seed", help="create a simulated tenant with 90 days of data")
     seed.add_argument("--tenant", default="demo", help="name of the simulated tenant")
+    ev = sim.add_parser("eval", help="score the anomaly engine on simulated tenants")
+    ev.add_argument("--seeds", type=int, default=100, help="simulated tenants to score")
+    ev.add_argument("--noise", type=float, default=0.03, help="daily cost noise (default 0.03)")
+
+    det = sub.add_parser("detect", help="find cost anomalies in a tenant's stored costs")
+    det.add_argument("--tenant", required=True, type=UUID, help="CostSleuth tenant ID")
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if (args.command, getattr(args, "action", None)) == ("sim", "eval"):
+        return _sim_eval(args.seeds, args.noise)  # needs no settings or database
     try:
         settings = get_settings()
     except ValidationError as exc:
@@ -189,6 +227,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return _ingest_changes(settings, args.tenant, args.entra_tenant_id)
             case "sim", "seed":
                 return _sim_seed(settings, args.tenant)
+            case "detect", _:
+                return _detect(settings, args.tenant)
             case "ingest", "costs":
                 return _ingest_costs(settings, args.tenant, args.entra_tenant_id, args.days)
     except TenantNotAllowedError as exc:
