@@ -23,7 +23,7 @@ SOURCES = {
 def _source_check(table: str, values: tuple[str, ...]) -> None:
     name = f"ck_{table}_source"
     allowed = ", ".join(f"'{v}'" for v in values)
-    op.drop_constraint(name, table, type_="check")
+    op.drop_constraint(op.f(name), table, type_="check")
     op.create_check_constraint(op.f(name), table, f"source IN ({allowed})")
 
 
